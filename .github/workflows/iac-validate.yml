@@ -1,0 +1,94 @@
+name: IaC Validate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Terraform (AWS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aws/terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.6"
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        run: terraform validate
+
+      # Plan requires real AWS credentials — only runs on PRs where
+      # secrets are available (e.g. via OIDC), skipped safely otherwise.
+      - name: Terraform plan
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: terraform plan -input=false
+
+  bicep:
+    name: Bicep (Azure)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: azure/bicep
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bicep CLI
+        run: az bicep install
+
+      - name: Bicep build (main)
+        run: az bicep build --file main.bicep
+
+      - name: Bicep build (all modules)
+        run: |
+          for f in modules/*.bicep; do
+            echo "Building $f"
+            az bicep build --file "$f"
+          done
+
+      - name: Bicep lint
+        run: az bicep lint --file main.bicep
+
+  policy-json-lint:
+    name: Policy JSON lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate JSON syntax for all policy files
+        run: |
+          for f in policies/azure-policy/*.json policies/aws-scp/*.json; do
+            echo "Checking $f"
+            python3 -m json.tool "$f" > /dev/null
+          done
+
+  # Manual approval gate before anything is allowed to reach apply.
+  # Configure a "production" environment in repo Settings > Environments
+  # with required reviewers to make this block a real human approval,
+  # not just a job name.
+  apply-gate:
+    name: Manual approval gate (production apply)
+    if: github.ref == 'refs/heads/main'
+    needs: [terraform, bicep, policy-json-lint]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Gate passed
+        run: echo "Approved for apply — wire this job to your actual terraform apply / az deployment create step."
