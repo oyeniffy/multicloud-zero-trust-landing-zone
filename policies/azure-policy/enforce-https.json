@@ -1,0 +1,31 @@
+{
+  "properties": {
+    "displayName": "Enforce HTTPS-only / secure transfer on storage accounts",
+    "description": "Zero Trust guardrail: no plaintext transport, ever, regardless of network location. Denies storage account creation/update with secure transfer disabled.",
+    "mode": "Indexed",
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "defaultValue": "Deny",
+        "allowedValues": ["Deny", "Audit", "Disabled"]
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Storage/storageAccounts"
+          },
+          {
+            "field": "Microsoft.Storage/storageAccounts/supportsHttpsTrafficOnly",
+            "notEquals": "true"
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

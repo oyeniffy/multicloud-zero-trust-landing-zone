@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "displayName": "Require environment, owner, and project tags",
+    "description": "Governance guardrail: every resource must be attributable to an owner and cost centre. This is the same 'no orphaned resources' control referenced in the ADR and the before/after posture table.",
+    "mode": "Indexed",
+    "parameters": {
+      "requiredTags": {
+        "type": "Array",
+        "defaultValue": ["environment", "owner", "project"],
+        "metadata": {
+          "displayName": "Required tag names",
+          "description": "List of tag names that must be present on every resource"
+        }
+      },
+      "effect": {
+        "type": "String",
+        "defaultValue": "Deny",
+        "allowedValues": ["Deny", "Audit", "Disabled"]
+      }
+    },
+    "policyRule": {
+      "if": {
+        "anyOf": [
+          {
+            "field": "tags['environment']",
+            "exists": "false"
+          },
+          {
+            "field": "tags['owner']",
+            "exists": "false"
+          },
+          {
+            "field": "tags['project']",
+            "exists": "false"
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}
