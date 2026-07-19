@@ -16,6 +16,9 @@ param location string = 'uksouth'
 @description('Owner tag applied to every resource for cost/accountability tracking')
 param owner string
 
+@description('CostCenter tag required by this tenant management-group tagging policy')
+param costCenter string = 'personal-portfolio'
+
 @description('Address space for the hub VNet')
 param hubAddressPrefix string = '10.10.0.0/22'
 
@@ -25,6 +28,7 @@ param spokeAddressPrefix string = '10.10.4.0/22'
 var tags = {
   environment: environment
   owner: owner
+  CostCenter: costCenter
   project: 'multicloud-zero-trust-landing-zone'
   managedBy: 'bicep'
 }
