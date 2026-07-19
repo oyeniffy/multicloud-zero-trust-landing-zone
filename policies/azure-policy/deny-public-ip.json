@@ -1,7 +1,7 @@
 {
   "properties": {
     "displayName": "Deny public IP addresses on virtual machine NICs",
-    "description": "Zero Trust guardrail: workload VMs must not be directly internet-reachable. All inbound access should go through the hub firewall or a private endpoint, never a public IP bound to a NIC.",
+    "description": "Zero Trust guardrail: workload VMs must not be directly internet-reachable.",
     "mode": "All",
     "parameters": {
       "effect": {
@@ -22,11 +22,8 @@
             "equals": "Microsoft.Network/networkInterfaces"
           },
           {
-            "count": {
-              "field": "Microsoft.Network/networkInterfaces/ipConfigurations[*].publicIPAddress.id",
-              "notEquals": null
-            },
-            "greaterOrEquals": 1
+            "field": "Microsoft.Network/networkInterfaces/ipConfigurations[*].publicIPAddress.id",
+            "exists": "true"
           }
         ]
       },
