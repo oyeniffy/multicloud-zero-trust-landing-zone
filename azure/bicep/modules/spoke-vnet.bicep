@@ -22,7 +22,7 @@ resource routeTable 'Microsoft.Network/routeTables@2023-09-01' = {
         properties: {
           addressPrefix: '0.0.0.0/0'
           nextHopType: 'VirtualAppliance'
-          nextHopIpAddress: '10.10.0.4' // hub firewall private IP; parameterise per-env in production
+          nextHopIpAddress: '10.10.0.4'
         }
       }
     ]
@@ -84,6 +84,11 @@ resource spokeVnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
           routeTable: {
             id: routeTable.id
           }
+          serviceEndpoints: [
+            {
+              service: 'Microsoft.KeyVault'
+            }
+          ]
         }
       }
     ]

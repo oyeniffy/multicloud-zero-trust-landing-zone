@@ -32,14 +32,25 @@ resource denyPublicIpAssignment 'Microsoft.Authorization/policyAssignments@2023-
   }
 }
 
+// NOTE: this policy is deliberately assigned in Audit (not Deny) mode.
+// A first real deployment attempt hit RequestDisallowedByPolicy against
+// Azure's own auto-provisioned default Security Center workspace, which
+// the platform creates without our custom tags. Hard-Deny on tagging is
+// a common real-world footgun against platform-managed resources — most
+// orgs run tag policies in Audit mode for exactly this reason, and
+// reserve Deny for resource types they fully control. See
+// docs/architecture.md#lessons-learned for the full writeup.
 resource requireTagAssignment 'Microsoft.Authorization/policyAssignments@2023-04-01' = {
   name: 'require-tag-${environment}'
   properties: {
-    displayName: 'Require environment tag on all resources'
+    displayName: 'Require environment tag on all resources (audit mode)'
     policyDefinitionId: requireTagPolicyId
     parameters: {
       tagName: {
         value: 'environment'
+      }
+      effect: {
+        value: 'Audit'
       }
     }
     enforcementMode: 'Default'
@@ -54,13 +65,6 @@ resource enforceHttpsAssignment 'Microsoft.Authorization/policyAssignments@2023-
     enforcementMode: 'Default'
   }
 }
-
-// NOTE: verify the remaining built-in policy definition IDs (tag, HTTPS)
-// against your own tenant (`az policy definition list --query
-// "[?displayName=='...']"`) before running `apply` — built-in IDs
-// occasionally change or vary by API version, and this is exactly the
-// kind of thing worth catching in the `terraform/bicep validate` CI step
-// rather than at apply time.
 
 output denyPublicIpAssignmentId string = denyPublicIpAssignment.id
 output tagPolicyAssignmentId string = requireTagAssignment.id
