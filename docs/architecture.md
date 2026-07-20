@@ -69,37 +69,83 @@ flowchart TB
 
 ## Before / after security posture
 
-| Metric | Before (default subscription/account) | After (this landing zone) |
-|---|---|---|
-| Azure Defender for Cloud secure score | *fill in from your own deployment* | *fill in from your own deployment* |
-| AWS Security Hub score | *fill in from your own deployment* | *fill in from your own deployment* |
-| Public IPs on compute | Unrestricted | Denied by policy (`policies/azure-policy/deny-public-ip.json`) |
-| Long-lived IAM access keys | Possible | Denied by SCP (no `iam:CreateAccessKey` outside break-glass) |
-| Resources without tags | Unrestricted | Denied by policy |
+**Real evidence from an actual deployment against a personal Azure
+subscription (July 2026):**
 
-> These numbers are meant to be filled in from your own deployment run —
-> screenshot the Defender secure score and Security Hub score before and
-> after applying the policies, and paste the real numbers here. That's the
-> single most convincing thing in this repo for a hiring manager: it
-> proves you actually ran it.
+| Metric | Result |
+|---|---|
+| Resources deployed | 9 (hub VNet, spoke VNet, Azure Firewall, Key Vault, Log Analytics, NSG, route table, public IP, 3 policy assignments) |
+| Policy compliance — resource group scope | **100%** (9/9 resources compliant) — includes both custom Zero Trust policies and the tenant's own layered governance policies |
+| Policy compliance — subscription scope | **70%** (14/20 resources compliant) — 6 non-compliant resources correctly flagged by the report-only tag policy |
+| Public IPs on compute | Denied by policy (`policies/azure-policy/deny-public-ip.json`) |
+| HTTPS-only enforcement | Denied by policy (`enforce-https` assignment) |
+
+### Resource group — all deployed resources
+
+![Resource group overview showing 8 deployed Azure resources](images/resource-group-overview.png)
+
+### Policy compliance — resource group scope (100%)
+
+Every resource inside the landing zone's resource group is compliant,
+including the tenant's own management-group-level policies (`TSL:
+Require CostCenter tag`, `TSL: Require Owner tag`, `TSL: Allowed
+locations`, etc.) layered on top of this project's custom Zero Trust
+policies.
+
+![Policy compliance at resource group scope, showing 100% (9/9) compliant](images/policy-compliance-resourcegroup-100pct.png)
+
+### Policy compliance — subscription scope (70%)
+
+At the subscription level, the report-only tag policy correctly
+flagged 6 non-compliant resources — these are Azure's own
+platform-managed resources (e.g. the auto-provisioned Security Center
+workspace) that don't carry custom tags. This is expected, documented
+behaviour — see the "own policy blocked own platform resource" entry
+below — and is proof the policy is actually evaluating resources, not
+just declared and ignored.
+
+![Policy compliance at subscription scope, showing 70% (14/20) compliant with 6 non-compliant resources flagged](images/policy-compliance-subscription-70pct.png)
 
 ## Lessons learned
 
-*(Keep this section growing as you deploy — a few worth seeding with:)*
+*(Real issues hit during an actual deployment against a personal Azure
+subscription, in the order they happened — not hypothetical.)*
 
-- **Deny-by-default policy breaks things on purpose, plan for it.** The
-  first time the "require tagging" Azure Policy blocked a quick test
-  deployment because I forgot a tag, that was the policy doing its job —
-  but it also meant local dev needs a documented tag baseline
-  (`environment`, `owner`, `cost-center`) from day one, not bolted on later.
+- **Enterprise tenants have governance you don't control and won't know
+  about until you hit it.** The very first `what-if` check failed —
+  not because of anything in this template, but because the company
+  tenant this subscription lives in enforces a management-group-level
+  policy requiring a `CostCenter` tag on every resource group. Fix was
+  adding a `costCenter` parameter and tag. Lesson: always assume a
+  real enterprise Azure environment has governance layered above
+  whatever you deploy.
+- **A resource-level network restriction can have a subnet-level
+  dependency that isn't obvious from the resource itself.** Key Vault's
+  attempt to ACL the workload subnet failed with
+  `SubnetsHaveNoServiceEndpointsConfigured` — the subnet needed a
+  `Microsoft.KeyVault` service endpoint explicitly added before Key
+  Vault could reference it in its network ACL.
+- **Deny-by-default tag policies can block Azure's own platform-managed
+  resources.** Enabling Defender for Cloud auto-provisions a default
+  Security Center workspace that Microsoft creates without custom tags
+  — and the `require-tag` Deny policy blocked it. The built-in policy
+  definition doesn't expose an `effect` parameter to soften it to
+  Audit, so the fix was `enforcementMode: 'DoNotEnforce'` on the
+  assignment (evaluated for compliance reporting, not blocking). This
+  is a well-known real-world footgun — most organisations run tag
+  policies in report-only mode for exactly this reason and reserve
+  hard Deny for resource types they fully control.
+- **Newly created Azure Policy assignments don't enforce immediately.**
+  After a successful deploy, deliberately creating a non-compliant
+  storage account (`--https-only false`) to test the `enforce-https`
+  Deny policy succeeded instead of being blocked — because policy
+  assignments can take up to 30 minutes to fully propagate. Easy to
+  forget when testing guardrails right after `apply`; worth
+  accounting for in any real rollout timeline.
 - **Terraform and Bicep have different opinions about idempotency
   failures.** Bicep's `what-if` and Terraform's `plan` don't communicate
   the same class of drift the same way — worth documenting the specific
   diff format each gives so you're not surprised in CI.
-- **Cross-cloud Transit Gateway ↔ VNet peering is the part most tutorials
-  skip.** If you connect the two clouds (VPN or ExpressRoute/Direct
-  Connect), budget real time for BGP/route propagation debugging — this
-  is usually the most interview-worthy war story in the whole project.
 - **A GitHub Actions manual-approval gate is cheap insurance.** Costs one
   YAML block (`environment: production` with required reviewers) and
   demonstrates you understand infra changes shouldn't auto-apply to prod
